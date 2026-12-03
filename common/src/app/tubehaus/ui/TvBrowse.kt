@@ -107,6 +107,7 @@ internal fun TvCard(
     Column(
         modifier.zIndex(if (focused) 1f else 0f)
             .graphicsLayer { scaleX = grow; scaleY = grow; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.3f) }
+            .trackConfirmHold()
             .onKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { menu.value = true; true } else false
             }

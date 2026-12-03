@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -140,6 +141,21 @@ fun Modifier.tvFocus(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
 /** a middle click on a card (a computer): the video it opens goes to a window of its own ([AppState.watch]) */
 object NewWindow { var next = false }
 
+internal object TvHoldMenu {
+    var confirmHeld = false
+    var openCount = 0
+    val isOpen get() = openCount > 0
+    fun isConfirm(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.Spacebar
+}
+
+internal fun Modifier.trackConfirmHold(): Modifier = onPreviewKeyEvent { e ->
+    if (TvHoldMenu.isConfirm(e.key)) {
+        if (e.type == KeyEventType.KeyDown) TvHoldMenu.confirmHeld = true
+        else if (e.type == KeyEventType.KeyUp) TvHoldMenu.confirmHeld = false
+    }
+    false
+}
+
 /**
  * clickable, and on a TV with [tvFocus]'s frame instead of a tint over the whole card;
  * [onLongClick] is holding OK on the remote (the card's ⋮ menu). On a touch screen or with a mouse
@@ -176,7 +192,7 @@ fun Modifier.tvClickable(shape: Shape = RoundedCornerShape(12.dp), onLongClick: 
     }
     return tvFocus(shape)
         .let { m ->
-            if (onLongClick != null) m.onKeyEvent { e ->
+            if (onLongClick != null) m.trackConfirmHold().onKeyEvent { e ->
                 if (e.type == KeyEventType.KeyDown && e.key == Key.Menu) { onLongClick(); true } else false
             } else m
         }
@@ -432,11 +448,24 @@ fun VideoMenu(v: Video, app: AppState, extra: List<Pair<String, () -> Unit>> = e
     var open by opener
     var pick by remember { mutableStateOf(false) }
     val sheet = LocalCompact.current && app.platform.touch
+    if (!sheet && open) DisposableEffect(Unit) {
+        TvHoldMenu.openCount++
+        onDispose { TvHoldMenu.openCount--; TvHoldMenu.confirmHeld = false }
+    }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp).notOnTv()) {
             Icon(Sym.MoreVert.fill, tr("More"), modifier = Modifier.size(18.dp))
         }
-        if (!sheet) DropdownMenu(open, onDismissRequest = { open = false }) {
+        if (!sheet) DropdownMenu(
+            open,
+            onDismissRequest = { TvHoldMenu.confirmHeld = false; open = false },
+            modifier = Modifier.onPreviewKeyEvent { e ->
+                if (TvHoldMenu.confirmHeld && TvHoldMenu.isConfirm(e.key)) {
+                    if (e.type == KeyEventType.KeyUp) TvHoldMenu.confirmHeld = false
+                    true
+                } else false
+            },
+        ) {
             if (open) {
                 val lib by app.store.lib.state.collectAsState()
                 val inWl = lib.wl.any { it.id == v.id }
