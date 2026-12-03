@@ -151,7 +151,8 @@ internal object TvHoldMenu {
 internal fun Modifier.trackConfirmHold(): Modifier = onPreviewKeyEvent { e ->
     if (TvHoldMenu.isConfirm(e.key)) {
         if (e.type == KeyEventType.KeyDown) TvHoldMenu.confirmHeld = true
-        else if (e.type == KeyEventType.KeyUp) TvHoldMenu.confirmHeld = false
+        // Popup taking focus sends a synthetic canceled KeyUp to the card; let the menu consume the real release
+        else if (e.type == KeyEventType.KeyUp && !TvHoldMenu.isOpen) TvHoldMenu.confirmHeld = false
     }
     false
 }
@@ -460,9 +461,14 @@ fun VideoMenu(v: Video, app: AppState, extra: List<Pair<String, () -> Unit>> = e
             open,
             onDismissRequest = { TvHoldMenu.confirmHeld = false; open = false },
             modifier = Modifier.onPreviewKeyEvent { e ->
-                if (TvHoldMenu.confirmHeld && TvHoldMenu.isConfirm(e.key)) {
-                    if (e.type == KeyEventType.KeyUp) TvHoldMenu.confirmHeld = false
-                    true
+                if (TvHoldMenu.confirmHeld) {
+                    if (TvHoldMenu.isConfirm(e.key)) {
+                        if (e.type == KeyEventType.KeyUp) TvHoldMenu.confirmHeld = false
+                        true
+                    } else {
+                        if (e.type == KeyEventType.KeyDown) TvHoldMenu.confirmHeld = false
+                        false
+                    }
                 } else false
             },
         ) {
